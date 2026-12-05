@@ -1,7 +1,10 @@
-# SAÉ 5.02 – Réseau « as code » (Helios Conseil)
+# SAE 5.02 - Reseau as code (Helios Conseil)
 
-## Membres de l'équipe (GitHub)
-* `jawherbaroudi`
-* `[pseudo-membre-2]`
-* `[pseudo-membre-3]`
-* `[pseudo-membre-4]`
+## Equipe
+- `jawherbaroudi`
+- `Ali-Aalam`
+- `elasraouidev-ops`
+- `massinissaketir`
+
+## Objectif
+Automatiser la configuration et la validation de l'infrastructure reseau d'Helios Conseil (siege, DMZ, agence, acces operateur) sous GNS3 avec Python, Jinja2 et Ansible.
