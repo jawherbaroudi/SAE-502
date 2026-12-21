@@ -9,7 +9,6 @@ def generer():
     donnees = yaml.safe_load(fichier)
     fichier.close()
 
-    # evite une erreur si templates existe pas encore apres un clone
     if not os.path.exists("templates"):
         print("dossier templates absent")
         return
@@ -40,13 +39,25 @@ def generer():
     if nb == 0:
         print("aucun template .j2 dans templates/")
 
+# lance le playbook ansible
+def deployer():
+    if not os.path.exists("playbooks/deployer.yml"):
+        print("playbook absent")
+        return
+
+    code = os.system("ansible-playbook playbooks/deployer.yml")
+    if code != 0:
+        sys.exit(1)
+
 # verifie qu'une commande est passee en argument
 if len(sys.argv) < 2:
-    print("Usage : python3 outil/main.py generer")
+    print("Usage : python3 outil/main.py generer | deployer")
     sys.exit(1)
 
 if sys.argv[1] == "generer":
     generer()
+elif sys.argv[1] == "deployer":
+    deployer()
 else:
     print("Commande inconnue")
     sys.exit(1)
