@@ -1,6 +1,7 @@
 import os
 import sys
 import yaml
+from datetime import datetime
 from jinja2 import Template
 
 # lit le yaml et genere les fichiers dans build avec jinja2
@@ -49,15 +50,49 @@ def deployer():
     if code != 0:
         sys.exit(1)
 
+# copie les fichiers de build dans un dossier date dans sauvegardes
+def sauvegarder():
+    if not os.path.exists("build"):
+        print("dossier build absent")
+        return
+
+    fichiers = os.listdir("build")
+    if len(fichiers) == 0:
+        print("rien a sauvegarder dans build/")
+        return
+
+    if not os.path.exists("sauvegardes"):
+        os.mkdir("sauvegardes")
+
+    date = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    dossier = "sauvegardes/" + date
+    os.mkdir(dossier)
+
+    for nom in fichiers:
+        if os.path.isfile("build/" + nom):
+            f = open("build/" + nom)
+            contenu = f.read()
+            f.close()
+
+            f_out = open(dossier + "/" + nom, "w")
+            f_out.write(contenu)
+            f_out.close()
+
+            print("sauvegarde :", nom)
+
+    print("dossier cree :", dossier)
+
 # verifie qu'une commande est passee en argument
 if len(sys.argv) < 2:
-    print("Usage : python3 outil/main.py generer | deployer")
+    print("Usage : python3 outil/main.py generer | deployer | sauvegarder")
     sys.exit(1)
 
 if sys.argv[1] == "generer":
     generer()
 elif sys.argv[1] == "deployer":
     deployer()
+elif sys.argv[1] == "sauvegarder":
+    sauvegarder()
 else:
     print("Commande inconnue")
     sys.exit(1)
