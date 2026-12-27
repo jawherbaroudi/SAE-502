@@ -2,7 +2,7 @@
 
 **Groupe :** TDA - TP1  
 **Dépôt GitHub :** https://github.com/jawherbaroudi/SAE-502  
-**Tableau Trello :** https://trello.com/invite/b/6b01d8faebcd32f7fcdd7544/ATTI08fcf2b529a4509cded49c8e39f7791b2F4450A5/sae-502-helios-conseil
+**Tableau Trello :** https://trello.com/invite/b/6b01d8faebcd32f7fcdd7544/ATTI95fcd65cb56e95e067ec0ec2e1019eff0052080B/sae-502-helios-conseil
 
 ---
 
