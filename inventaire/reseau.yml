@@ -27,3 +27,13 @@ vlans:
     nom: administration
     reseau: 10.10.99.0/24
     passerelle: 10.10.99.1
+
+# liste des tests du reseau (exemples en attendant la maquette)
+# doit_reussir : true si la commande doit marcher, false si elle doit etre bloquee
+tests:
+  - nom: ping qui doit passer
+    commande: ping -c 1 -W 2 127.0.0.1
+    doit_reussir: true
+  - nom: ping qui doit etre bloque
+    commande: ping -c 1 -W 2 192.0.2.1
+    doit_reussir: false
