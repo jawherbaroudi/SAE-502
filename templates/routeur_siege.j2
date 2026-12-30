@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - Routeur Siege (v1 minimale)
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+# [HYPOTHESE A VALIDER] Interface trunk vers le commutateur du siege (maquette GNS3)
+IFACE_LAN="${IFACE_LAN:-eth0}"
+
+# Activation du routage IPv4
+sysctl -w net.ipv4.ip_forward=1
+
+# Activation de l'interface trunk
+ip link set "${IFACE_LAN}" up
+
+# Sous-interfaces 802.1Q des VLANs du siege
+{% for vlan in vlans -%}
+# VLAN {{ vlan.id }} - {{ vlan.nom }} ({{ vlan.reseau }})
+ip link add link "${IFACE_LAN}" name "${IFACE_LAN}.{{ vlan.id }}" type vlan id {{ vlan.id }} 2>/dev/null || true
+ip addr replace {{ vlan.passerelle }}/{{ vlan.reseau.split('/')[1] }} dev "${IFACE_LAN}.{{ vlan.id }}"
+ip link set "${IFACE_LAN}.{{ vlan.id }}" up
+{% endfor %}
+# Configuration DHCP (dnsmasq) pour les VLANs disposant d'une plage definie
+mkdir -p /etc/dnsmasq.d
+cat <<EOF_DHCP > /etc/dnsmasq.d/helios_siege.conf
+# Genere automatiquement pour {{ entreprise }}
+bind-interfaces
+{% for vlan in vlans -%}
+{% if vlan.dhcp_debut is defined and vlan.dhcp_fin is defined -%}
+interface=${IFACE_LAN}.{{ vlan.id }}
+dhcp-range=interface:${IFACE_LAN}.{{ vlan.id }},{{ vlan.dhcp_debut }},{{ vlan.dhcp_fin }},12h
+dhcp-option=interface:${IFACE_LAN}.{{ vlan.id }},option:router,{{ vlan.passerelle }}
+{% endif -%}
+{% endfor %}
+EOF_DHCP
+
+echo "Routeur siege v1 configure pour {{ entreprise }} (interface trunk : ${IFACE_LAN})."
