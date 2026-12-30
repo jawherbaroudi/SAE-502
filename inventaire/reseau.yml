@@ -1,39 +1,278 @@
 entreprise: Helios Conseil
-
 vlans:
-  - id: 10
-    nom: direction
-    reseau: 10.10.10.0/24
-    passerelle: 10.10.10.1
-    dhcp_debut: 10.10.10.10
-    dhcp_fin: 10.10.10.100
-  - id: 20
-    nom: comptabilite
-    reseau: 10.10.20.0/24
-    passerelle: 10.10.20.1
-    dhcp_debut: 10.10.20.10
-    dhcp_fin: 10.10.20.100
-  - id: 30
-    nom: technique
-    reseau: 10.10.30.0/24
-    passerelle: 10.10.30.1
-    dhcp_debut: 10.10.30.10
-    dhcp_fin: 10.10.30.100
-  - id: 40
-    nom: serveurs
-    reseau: 10.10.40.0/24
+- id: 10
+  nom: direction
+  reseau: 10.10.10.0/24
+  passerelle: 10.10.10.1
+  dhcp_debut: 10.10.10.10
+  dhcp_fin: 10.10.10.100
+- id: 20
+  nom: comptabilite
+  reseau: 10.10.20.0/24
+  passerelle: 10.10.20.1
+  dhcp_debut: 10.10.20.10
+  dhcp_fin: 10.10.20.100
+- id: 30
+  nom: technique
+  reseau: 10.10.30.0/24
+  passerelle: 10.10.30.1
+  dhcp_debut: 10.10.30.10
+  dhcp_fin: 10.10.30.100
+- id: 40
+  nom: serveurs
+  reseau: 10.10.40.0/24
+  passerelle: 10.10.40.1
+- id: 99
+  nom: administration
+  reseau: 10.10.99.0/24
+  passerelle: 10.10.99.1
+dmz:
+  nom: dmz
+  reseau: 172.16.50.0/24
+  passerelle: 172.16.50.1
+  serveur_ip: 172.16.50.10
+  http_port: 80
+agence:
+  nom: agence
+  reseau: 10.20.10.0/24
+  passerelle: 10.20.10.1
+  dhcp_debut: 10.20.10.10
+  dhcp_fin: 10.20.10.100
+interconnexions:
+  siege_agence:
+    reseau: 10.255.0.0/30
+    ip_siege: 10.255.0.1
+    ip_agence: 10.255.0.2
+  siege_operateur:
+    reseau: 203.0.113.0/30
+    ip_operateur: 203.0.113.1
+    ip_siege: 203.0.113.2
+    internet_test_ip: 203.0.113.10
+admin:
+  reseau: 10.10.99.0/24
+  ip_hote_ansible: 10.10.99.254
+  bridge_hote: br-helios-adm
+  ssh_port: 22
+  utilisateurs_nominatifs:
+  - adam
+  - jawher
+  - ali
+  - massinissa
+equipements:
+  R-Siege:
+    role: routeur_siege
+    image: helios-router:3.25
+    adapters: 4
+    ip_admin: 10.10.99.1
+    interfaces:
+      lan_trunk: eth0
+      wan_agence: eth1
+      dmz: eth2
+      wan_operateur: eth3
+  R-Agence:
+    role: routeur_agence
+    image: helios-router:3.25
+    adapters: 2
+    ip_admin: 10.255.0.2
+    interfaces:
+      lan: eth0
+      wan_siege: eth1
+  R-Operateur:
+    role: routeur_operateur
+    image: helios-router:3.25
+    adapters: 1
+    ip_admin: 203.0.113.1
+    interfaces:
+      wan_siege: eth0
+  SRV-INT:
+    role: serveur_interne
+    image: helios-dmz:3.25
+    adapters: 1
+    vlan: 40
+    ip: 10.10.40.10
+    ip_admin: 10.10.40.10
+    prefix: 24
     passerelle: 10.10.40.1
-  - id: 99
-    nom: administration
-    reseau: 10.10.99.0/24
+    http_port: 80
+  SRV-DMZ:
+    role: serveur_dmz
+    image: helios-dmz:3.25
+    adapters: 1
+    ip: 172.16.50.10
+    ip_admin: 172.16.50.10
+    prefix: 24
+    passerelle: 172.16.50.1
+    http_port: 80
+  PC-DIR:
+    role: poste
+    image: helios-host:3.25
+    adapters: 1
+    vlan: 10
+    dhcp: true
+  PC-COMPTA:
+    role: poste
+    image: helios-host:3.25
+    adapters: 1
+    vlan: 20
+    dhcp: true
+  PC-TECH:
+    role: poste
+    image: helios-host:3.25
+    adapters: 1
+    vlan: 30
+    dhcp: true
+  PC-ADMIN:
+    role: poste_admin
+    image: helios-host:3.25
+    adapters: 1
+    vlan: 99
+    ip: 10.10.99.10
+    prefix: 24
     passerelle: 10.10.99.1
-
-# liste des tests du reseau (exemples en attendant la maquette)
-# doit_reussir : true si la commande doit marcher, false si elle doit etre bloquee
+  PC-AG1:
+    role: poste
+    image: helios-host:3.25
+    adapters: 1
+    site: agence
+    dhcp: true
+  PC-AG2:
+    role: poste
+    image: helios-host:3.25
+    adapters: 1
+    site: agence
+    dhcp: true
+  SW-Siege:
+    role: switch_siege
+    image: helios-router:3.25
+    adapters: 7
+    ports:
+      eth0:
+        mode: trunk
+        vlans:
+        - 10
+        - 20
+        - 30
+        - 40
+        - 99
+      eth1:
+        mode: access
+        vlan: 10
+        cible: PC-DIR
+      eth2:
+        mode: access
+        vlan: 20
+        cible: PC-COMPTA
+      eth3:
+        mode: access
+        vlan: 30
+        cible: PC-TECH
+      eth4:
+        mode: access
+        vlan: 40
+        cible: SRV-INT
+      eth5:
+        mode: access
+        vlan: 99
+        cible: PC-ADMIN
+      eth6:
+        mode: access
+        vlan: 99
+        cible: MGMT-HOST
+  SW-Agence:
+    role: switch_agence
+    image: helios-router:3.25
+    adapters: 3
+    ports:
+      eth0:
+        mode: access
+        vlan: 1
+        cible: R-Agence
+      eth1:
+        mode: access
+        vlan: 1
+        cible: PC-AG1
+      eth2:
+        mode: access
+        vlan: 1
+        cible: PC-AG2
+filtrage:
+  politique_defaut: DROP
+  flux_autorises:
+  - nom: direction_vers_serveurs
+    src: 10.10.10.0/24
+    dst: 10.10.40.0/24
+    proto: all
+  - nom: direction_vers_dmz_http
+    src: 10.10.10.0/24
+    dst: 172.16.50.10/32
+    proto: tcp
+    port: 80
+  - nom: direction_vers_agence
+    src: 10.10.10.0/24
+    dst: 10.20.10.0/24
+    proto: all
+  - nom: direction_vers_internet
+    src: 10.10.10.0/24
+    dst: 203.0.113.0/24
+    proto: all
+  - nom: compta_vers_serveurs
+    src: 10.10.20.0/24
+    dst: 10.10.40.0/24
+    proto: all
+  - nom: compta_vers_dmz_http
+    src: 10.10.20.0/24
+    dst: 172.16.50.10/32
+    proto: tcp
+    port: 80
+  - nom: compta_vers_internet_web
+    src: 10.10.20.0/24
+    dst: 203.0.113.0/24
+    proto: tcp
+    port: 80
+  - nom: technique_vers_serveurs
+    src: 10.10.30.0/24
+    dst: 10.10.40.0/24
+    proto: all
+  - nom: technique_vers_dmz_http
+    src: 10.10.30.0/24
+    dst: 172.16.50.10/32
+    proto: tcp
+    port: 80
+  - nom: technique_vers_internet
+    src: 10.10.30.0/24
+    dst: 203.0.113.0/24
+    proto: all
+  - nom: agence_vers_serveurs
+    src: 10.20.10.0/24
+    dst: 10.10.40.0/24
+    proto: all
+  - nom: agence_vers_dmz_http
+    src: 10.20.10.0/24
+    dst: 172.16.50.10/32
+    proto: tcp
+    port: 80
+  - nom: agence_vers_internet
+    src: 10.20.10.0/24
+    dst: 203.0.113.0/24
+    proto: all
+  - nom: admin_vers_ssh_partout
+    src: 10.10.99.0/24
+    dst: 0.0.0.0/0
+    proto: tcp
+    port: 22
+  - nom: admin_vers_icmp_partout
+    src: 10.10.99.0/24
+    dst: 0.0.0.0/0
+    proto: icmp
+  - nom: internet_vers_dmz_http
+    src: 203.0.113.0/24
+    dst: 172.16.50.10/32
+    proto: tcp
+    port: 80
 tests:
-  - nom: ping qui doit passer
-    commande: ping -c 1 -W 2 127.0.0.1
-    doit_reussir: true
-  - nom: ping qui doit etre bloque
-    commande: ping -c 1 -W 2 192.0.2.1
-    doit_reussir: false
+- nom: ping qui doit passer
+  commande: ping -c 1 -W 2 127.0.0.1
+  doit_reussir: true
+- nom: ping qui doit etre bloque
+  commande: ping -c 1 -W 2 192.0.2.1
+  doit_reussir: false
