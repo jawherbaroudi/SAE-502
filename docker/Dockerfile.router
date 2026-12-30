@@ -1,0 +1,14 @@
+FROM alpine:3.25
+RUN apk upgrade --no-cache && apk add --no-cache \
+    iproute2 \
+    iptables \
+    dnsmasq \
+    openssh-server \
+    sudo \
+    python3 \
+    curl \
+    tcpdump \
+    iputils-ping \
+    shadow
+RUN mkdir -p /run/sshd
+CMD ["/bin/sh"]
