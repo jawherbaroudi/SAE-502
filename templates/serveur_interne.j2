@@ -31,23 +31,28 @@ server {
 EOF_NGX
 
 nginx -t
-if [ -f /run/nginx/nginx.pid ] && kill -0 "$(cat /run/nginx/nginx.pid)" 2>/dev/null; then
+NGX_PID=$(cat /run/nginx/nginx.pid 2>/dev/null || true)
+if [ -n "${NGX_PID}" ] && kill -0 "${NGX_PID}" 2>/dev/null; then
   nginx -s reload
 else
+  rm -f /run/nginx/nginx.pid
   nginx
 fi
 
 # Pare-feu local
 iptables -F
 iptables -X
-iptables -P INPUT DROP
-iptables -P FORWARD DROP
+iptables -P INPUT ACCEPT
+iptables -P FORWARD ACCEPT
 iptables -P OUTPUT ACCEPT
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -s 10.0.0.0/8 -p tcp --dport {{ equipements['SRV-INT'].http_port }} -j ACCEPT
 iptables -A INPUT -s {{ admin.reseau }} -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
 iptables -A INPUT -s 10.0.0.0/8 -p icmp -j ACCEPT
+# Politiques par defaut appliquees en fin de chargement
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
 iptables-save > /etc/helios_iptables.rules
 
 # Durcissement SSH

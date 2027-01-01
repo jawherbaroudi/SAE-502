@@ -37,7 +37,7 @@ dnsmasq --conf-file=/etc/dnsmasq.d/helios_agence.conf --pid-file=/run/dnsmasq_ag
 # Pare-feu local (filtrage inter-zones centralise sur R-Siege)
 iptables -F
 iptables -X
-iptables -P INPUT DROP
+iptables -P INPUT ACCEPT
 iptables -P FORWARD ACCEPT
 iptables -P OUTPUT ACCEPT
 iptables -A INPUT -i lo -j ACCEPT
@@ -45,6 +45,8 @@ iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -i "${IFACE_LAN}" -p udp --dport 67 -j ACCEPT
 iptables -A INPUT -s {{ admin.reseau }} -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
 iptables -A INPUT -s 10.0.0.0/8 -p icmp -j ACCEPT
+# Politiques par defaut appliquees en fin de chargement
+iptables -P INPUT DROP
 iptables-save > /etc/helios_iptables.rules
 
 # Durcissement SSH
