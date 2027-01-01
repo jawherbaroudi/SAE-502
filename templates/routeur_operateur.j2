@@ -1,0 +1,47 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - R-Operateur
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+IFACE_WAN="{{ equipements['R-Operateur'].interfaces.wan_siege }}"
+
+ip link set "${IFACE_WAN}" up
+ip addr replace {{ interconnexions.siege_operateur.ip_operateur }}/{{ interconnexions.siege_operateur.reseau.split('/')[1] }} dev "${IFACE_WAN}"
+ip addr replace {{ interconnexions.siege_operateur.internet_test_ip }}/32 dev lo
+
+# Pare-feu minimal (SSH autorise uniquement depuis le siege NATe)
+iptables -F
+iptables -X
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT ACCEPT
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -p icmp -j ACCEPT
+iptables -A INPUT -s {{ interconnexions.siege_operateur.ip_siege }}/32 -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
+iptables-save > /etc/helios_iptables.rules
+
+# Durcissement SSH
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A >/dev/null
+mkdir -p /run/sshd
+cat <<'EOF_SSH' > /etc/ssh/sshd_config
+Port {{ admin.ssh_port }}
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+X11Forwarding no
+AllowUsers {{ admin.utilisateurs_nominatifs | join(' ') }}
+PidFile /run/sshd.pid
+EOF_SSH
+/usr/sbin/sshd -t
+if [ -f /run/sshd.pid ] && kill -0 "$(cat /run/sshd.pid)" 2>/dev/null; then
+  kill -HUP "$(cat /run/sshd.pid)"
+else
+  /usr/sbin/sshd
+fi
+
+echo "[OK] R-Operateur configure (cible Internet : {{ interconnexions.siege_operateur.internet_test_ip }})"

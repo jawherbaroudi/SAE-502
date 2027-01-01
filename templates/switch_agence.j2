@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - SW-Agence
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+ip link add name br0 type bridge 2>/dev/null || true
+ip link set br0 up
+
+{% for iface, pcfg in equipements['SW-Agence'].ports.items() -%}
+# Port {{ iface }} -> {{ pcfg.cible }}
+ip link set {{ iface }} up
+ip link set {{ iface }} master br0
+{% endfor %}
+echo "[OK] SW-Agence configure (bridge br0)"

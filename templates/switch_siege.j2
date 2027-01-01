@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - SW-Siege (bridge VLAN-aware)
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+ip link add name br0 type bridge vlan_filtering 1 2>/dev/null || true
+ip link set br0 up
+
+{% for iface, pcfg in equipements['SW-Siege'].ports.items() -%}
+# Port {{ iface }} : {{ pcfg.mode }}{% if pcfg.cible is defined %} -> {{ pcfg.cible }}{% endif %}
+ip link set {{ iface }} up
+ip link set {{ iface }} master br0
+bridge vlan del dev {{ iface }} vid 1 2>/dev/null || true
+{% if pcfg.mode == 'trunk' -%}
+{% for vid in pcfg.vlans -%}
+bridge vlan add dev {{ iface }} vid {{ vid }}
+{% endfor -%}
+{% else -%}
+bridge vlan add dev {{ iface }} vid {{ pcfg.vlan }} pvid untagged
+{% endif %}
+{% endfor %}
+echo "[OK] SW-Siege configure (bridge br0 VLAN-aware)"
