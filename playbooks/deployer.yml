@@ -1,11 +1,40 @@
 ---
-- name: Deployer les configurations reseau Helios Conseil via SSH (VLAN 99)
-  hosts: helios
+# Play 1 : R-Siege seul en premier pour ne couper aucune session SSH NATee
+- name: Deployer le routeur central R-Siege (VLAN 99, firewall, NAT)
+  hosts: R-Siege
   gather_facts: false
   become: true
   vars_files:
     - ../inventaire/secrets.yml
+  tasks:
+    - name: Creer le repertoire /etc/helios
+      ansible.builtin.file:
+        path: /etc/helios
+        state: directory
+        mode: "0755"
 
+    - name: Transferer le script de configuration genere
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../{{ script_config }}"
+        dest: /etc/helios/apply.sh
+        mode: "0750"
+
+    - name: Appliquer la configuration sur R-Siege
+      ansible.builtin.command: /bin/sh /etc/helios/apply.sh
+      register: apply_out
+      changed_when: true
+
+    - name: Resume R-Siege
+      ansible.builtin.debug:
+        msg: "{{ apply_out.stdout_lines }}"
+
+# Play 2 : equipements derriere R-Siege (NAT et routage deja stables)
+- name: Deployer les autres routeurs et serveurs via SSH
+  hosts: R-Agence:R-Operateur:SRV-DMZ:SRV-INT
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../inventaire/secrets.yml
   tasks:
     - name: Creer le repertoire /etc/helios
       ansible.builtin.file:
@@ -24,10 +53,11 @@
       register: apply_out
       changed_when: true
 
-    - name: Resume de l'application
+    - name: Resume equipement
       ansible.builtin.debug:
         msg: "{{ apply_out.stdout_lines }}"
 
+# Play 3 : baux DHCP sur les postes clients
 - name: Recuperer les baux DHCP sur les postes clients
   hosts: localhost
   connection: local
