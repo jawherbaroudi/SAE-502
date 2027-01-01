@@ -1,0 +1,75 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - SRV-INT
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+ip link set eth0 up
+ip addr replace {{ equipements['SRV-INT'].ip }}/{{ equipements['SRV-INT'].prefix }} dev eth0
+ip route replace default via {{ equipements['SRV-INT'].passerelle }} dev eth0
+
+# Serveur web intranet (VLAN serveurs)
+mkdir -p /var/www/helios_int /etc/nginx/http.d /run/nginx
+cat <<'EOF_HTML' > /var/www/helios_int/index.html
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>{{ entreprise }} - Intranet</title></head>
+<body><h1>{{ entreprise }} - Serveur Intranet Interne</h1></body>
+</html>
+EOF_HTML
+
+cat <<'EOF_NGX' > /etc/nginx/http.d/default.conf
+server {
+    listen {{ equipements['SRV-INT'].http_port }} default_server;
+    server_name _;
+    root /var/www/helios_int;
+    index index.html;
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+EOF_NGX
+
+nginx -t
+if [ -f /run/nginx/nginx.pid ] && kill -0 "$(cat /run/nginx/nginx.pid)" 2>/dev/null; then
+  nginx -s reload
+else
+  nginx
+fi
+
+# Pare-feu local
+iptables -F
+iptables -X
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT ACCEPT
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -s 10.0.0.0/8 -p tcp --dport {{ equipements['SRV-INT'].http_port }} -j ACCEPT
+iptables -A INPUT -s {{ admin.reseau }} -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
+iptables -A INPUT -s 10.0.0.0/8 -p icmp -j ACCEPT
+iptables-save > /etc/helios_iptables.rules
+
+# Durcissement SSH
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A >/dev/null
+mkdir -p /run/sshd
+cat <<'EOF_SSH' > /etc/ssh/sshd_config
+Port {{ admin.ssh_port }}
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+X11Forwarding no
+AllowUsers {{ admin.utilisateurs_nominatifs | join(' ') }}
+PidFile /run/sshd.pid
+EOF_SSH
+/usr/sbin/sshd -t
+if [ -f /run/sshd.pid ] && kill -0 "$(cat /run/sshd.pid)" 2>/dev/null; then
+  kill -HUP "$(cat /run/sshd.pid)"
+else
+  /usr/sbin/sshd
+fi
+
+echo "[OK] SRV-INT configure ({{ equipements['SRV-INT'].ip }}:{{ equipements['SRV-INT'].http_port }})"

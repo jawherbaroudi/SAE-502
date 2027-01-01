@@ -1,37 +1,125 @@
 #!/usr/bin/env sh
-# Configuration generee automatiquement pour {{ entreprise }} - Routeur Siege (v1 minimale)
+# Configuration generee automatiquement pour {{ entreprise }} - R-Siege
 # Source : inventaire/reseau.yml (ne pas editer a la main)
 
 set -eu
 
-# [HYPOTHESE A VALIDER] Interface trunk vers le commutateur du siege (maquette GNS3)
-IFACE_LAN="${IFACE_LAN:-eth0}"
+IFACE_LAN="{{ equipements['R-Siege'].interfaces.lan_trunk }}"
+IFACE_WAN_AG="{{ equipements['R-Siege'].interfaces.wan_agence }}"
+IFACE_DMZ="{{ equipements['R-Siege'].interfaces.dmz }}"
+IFACE_WAN_OP="{{ equipements['R-Siege'].interfaces.wan_operateur }}"
 
-# Activation du routage IPv4
-sysctl -w net.ipv4.ip_forward=1
+# Routage IPv4
+sysctl -w net.ipv4.ip_forward=1 >/dev/null
 
-# Activation de l'interface trunk
+# Activation interfaces physiques
 ip link set "${IFACE_LAN}" up
+ip link set "${IFACE_WAN_AG}" up
+ip link set "${IFACE_DMZ}" up
+ip link set "${IFACE_WAN_OP}" up
 
-# Sous-interfaces 802.1Q des VLANs du siege
+# Sous-interfaces 802.1Q (VLANs du siege)
 {% for vlan in vlans -%}
-# VLAN {{ vlan.id }} - {{ vlan.nom }} ({{ vlan.reseau }})
 ip link add link "${IFACE_LAN}" name "${IFACE_LAN}.{{ vlan.id }}" type vlan id {{ vlan.id }} 2>/dev/null || true
 ip addr replace {{ vlan.passerelle }}/{{ vlan.reseau.split('/')[1] }} dev "${IFACE_LAN}.{{ vlan.id }}"
 ip link set "${IFACE_LAN}.{{ vlan.id }}" up
 {% endfor %}
-# Configuration DHCP (dnsmasq) pour les VLANs disposant d'une plage definie
-mkdir -p /etc/dnsmasq.d
-cat <<EOF_DHCP > /etc/dnsmasq.d/helios_siege.conf
-# Genere automatiquement pour {{ entreprise }}
+
+# Liens interco, DMZ et WAN operateur
+ip addr replace {{ interconnexions.siege_agence.ip_siege }}/{{ interconnexions.siege_agence.reseau.split('/')[1] }} dev "${IFACE_WAN_AG}"
+ip addr replace {{ dmz.passerelle }}/{{ dmz.reseau.split('/')[1] }} dev "${IFACE_DMZ}"
+ip addr replace {{ interconnexions.siege_operateur.ip_siege }}/{{ interconnexions.siege_operateur.reseau.split('/')[1] }} dev "${IFACE_WAN_OP}"
+
+# Routage statique (agence + route par defaut operateur)
+ip route replace {{ agence.reseau }} via {{ interconnexions.siege_agence.ip_agence }} dev "${IFACE_WAN_AG}"
+ip route replace default via {{ interconnexions.siege_operateur.ip_operateur }} dev "${IFACE_WAN_OP}"
+
+# DHCP (dnsmasq, mode DHCP uniquement sans DNS)
+mkdir -p /etc/dnsmasq.d /var/lib/misc
+cat <<'EOF_DHCP' > /etc/dnsmasq.d/helios_siege.conf
+# Genere pour {{ entreprise }} - R-Siege
+port=0
 bind-interfaces
+except-interface=lo
+dhcp-authoritative
+dhcp-leasefile=/var/lib/misc/dnsmasq_siege.leases
 {% for vlan in vlans -%}
 {% if vlan.dhcp_debut is defined and vlan.dhcp_fin is defined -%}
-interface=${IFACE_LAN}.{{ vlan.id }}
-dhcp-range=interface:${IFACE_LAN}.{{ vlan.id }},{{ vlan.dhcp_debut }},{{ vlan.dhcp_fin }},12h
-dhcp-option=interface:${IFACE_LAN}.{{ vlan.id }},option:router,{{ vlan.passerelle }}
+interface={{ equipements['R-Siege'].interfaces.lan_trunk }}.{{ vlan.id }}
+dhcp-range=interface:{{ equipements['R-Siege'].interfaces.lan_trunk }}.{{ vlan.id }},{{ vlan.dhcp_debut }},{{ vlan.dhcp_fin }},12h
+dhcp-option=interface:{{ equipements['R-Siege'].interfaces.lan_trunk }}.{{ vlan.id }},option:router,{{ vlan.passerelle }}
+{% endif -%}
+{% endfor -%}
+EOF_DHCP
+[ -f /run/dnsmasq_siege.pid ] && kill "$(cat /run/dnsmasq_siege.pid)" 2>/dev/null || true
+rm -f /run/dnsmasq_siege.pid
+dnsmasq --conf-file=/etc/dnsmasq.d/helios_siege.conf --pid-file=/run/dnsmasq_siege.pid
+
+# Pare-feu iptables et NAT
+iptables -F
+iptables -X
+iptables -t nat -F
+iptables -t nat -X
+
+iptables -P INPUT {{ filtrage.politique_defaut }}
+iptables -P FORWARD {{ filtrage.politique_defaut }}
+iptables -P OUTPUT ACCEPT
+
+# Regles INPUT (administration SSH uniquement depuis VLAN admin)
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -s {{ admin.reseau }} -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
+{% for vlan in vlans -%}
+{% if vlan.dhcp_debut is defined and vlan.dhcp_fin is defined -%}
+iptables -A INPUT -i "${IFACE_LAN}.{{ vlan.id }}" -p udp --dport 67 -j ACCEPT
+{% endif -%}
+{% endfor -%}
+iptables -A INPUT -s 10.0.0.0/8 -p icmp -j ACCEPT
+iptables -A INPUT -s {{ interconnexions.siege_operateur.reseau }} -p icmp -j ACCEPT
+
+# Regles FORWARD : retours et isolation explicite de la DMZ
+iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -s {{ dmz.reseau }} -d 10.0.0.0/8 -m conntrack --ctstate NEW -j DROP
+
+# Flux autorises declares dans inventaire/reseau.yml
+{% for r in filtrage.flux_autorises -%}
+# {{ r.nom }}
+{% if r.proto == 'all' -%}
+iptables -A FORWARD -s {{ r.src }} -d {{ r.dst }} -j ACCEPT
+{% elif r.port is defined -%}
+iptables -A FORWARD -s {{ r.src }} -d {{ r.dst }} -p {{ r.proto }} --dport {{ r.port }} -j ACCEPT
+{% else -%}
+iptables -A FORWARD -s {{ r.src }} -d {{ r.dst }} -p {{ r.proto }} -j ACCEPT
 {% endif -%}
 {% endfor %}
-EOF_DHCP
 
-echo "Routeur siege v1 configure pour {{ entreprise }} (interface trunk : ${IFACE_LAN})."
+# NAT sortie Internet + publication HTTP vers DMZ
+iptables -t nat -A POSTROUTING -o "${IFACE_WAN_OP}" -s 10.0.0.0/8 -j MASQUERADE
+iptables -t nat -A PREROUTING -i "${IFACE_WAN_OP}" -p tcp --dport {{ dmz.http_port }} -j DNAT --to-destination {{ dmz.serveur_ip }}:{{ dmz.http_port }}
+
+# Sauvegarde locale de la table active
+iptables-save > /etc/helios_iptables.rules
+
+# Durcissement SSH (comptes nominatifs, cles uniquement)
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A >/dev/null
+mkdir -p /run/sshd
+cat <<'EOF_SSH' > /etc/ssh/sshd_config
+Port {{ admin.ssh_port }}
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+X11Forwarding no
+AllowUsers {{ admin.utilisateurs_nominatifs | join(' ') }}
+PidFile /run/sshd.pid
+EOF_SSH
+/usr/sbin/sshd -t
+if [ -f /run/sshd.pid ] && kill -0 "$(cat /run/sshd.pid)" 2>/dev/null; then
+  kill -HUP "$(cat /run/sshd.pid)"
+else
+  /usr/sbin/sshd
+fi
+
+echo "[OK] R-Siege configure pour {{ entreprise }}"

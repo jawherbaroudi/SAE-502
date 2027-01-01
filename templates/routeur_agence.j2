@@ -1,0 +1,72 @@
+#!/usr/bin/env sh
+# Configuration generee automatiquement pour {{ entreprise }} - R-Agence
+# Source : inventaire/reseau.yml (ne pas editer a la main)
+
+set -eu
+
+IFACE_LAN="{{ equipements['R-Agence'].interfaces.lan }}"
+IFACE_WAN="{{ equipements['R-Agence'].interfaces.wan_siege }}"
+
+sysctl -w net.ipv4.ip_forward=1 >/dev/null
+
+ip link set "${IFACE_LAN}" up
+ip link set "${IFACE_WAN}" up
+
+ip addr replace {{ agence.passerelle }}/{{ agence.reseau.split('/')[1] }} dev "${IFACE_LAN}"
+ip addr replace {{ interconnexions.siege_agence.ip_agence }}/{{ interconnexions.siege_agence.reseau.split('/')[1] }} dev "${IFACE_WAN}"
+
+ip route replace default via {{ interconnexions.siege_agence.ip_siege }} dev "${IFACE_WAN}"
+
+# DHCP agence (dnsmasq)
+mkdir -p /etc/dnsmasq.d /var/lib/misc
+cat <<'EOF_DHCP' > /etc/dnsmasq.d/helios_agence.conf
+# Genere pour {{ entreprise }} - R-Agence
+port=0
+bind-interfaces
+except-interface=lo
+dhcp-authoritative
+dhcp-leasefile=/var/lib/misc/dnsmasq_agence.leases
+interface={{ equipements['R-Agence'].interfaces.lan }}
+dhcp-range=interface:{{ equipements['R-Agence'].interfaces.lan }},{{ agence.dhcp_debut }},{{ agence.dhcp_fin }},12h
+dhcp-option=interface:{{ equipements['R-Agence'].interfaces.lan }},option:router,{{ agence.passerelle }}
+EOF_DHCP
+[ -f /run/dnsmasq_agence.pid ] && kill "$(cat /run/dnsmasq_agence.pid)" 2>/dev/null || true
+rm -f /run/dnsmasq_agence.pid
+dnsmasq --conf-file=/etc/dnsmasq.d/helios_agence.conf --pid-file=/run/dnsmasq_agence.pid
+
+# Pare-feu local (filtrage inter-zones centralise sur R-Siege)
+iptables -F
+iptables -X
+iptables -P INPUT DROP
+iptables -P FORWARD ACCEPT
+iptables -P OUTPUT ACCEPT
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -i "${IFACE_LAN}" -p udp --dport 67 -j ACCEPT
+iptables -A INPUT -s {{ admin.reseau }} -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
+iptables -A INPUT -s 10.0.0.0/8 -p icmp -j ACCEPT
+iptables-save > /etc/helios_iptables.rules
+
+# Durcissement SSH
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A >/dev/null
+mkdir -p /run/sshd
+cat <<'EOF_SSH' > /etc/ssh/sshd_config
+Port {{ admin.ssh_port }}
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PermitEmptyPasswords no
+X11Forwarding no
+AllowUsers {{ admin.utilisateurs_nominatifs | join(' ') }}
+PidFile /run/sshd.pid
+EOF_SSH
+/usr/sbin/sshd -t
+if [ -f /run/sshd.pid ] && kill -0 "$(cat /run/sshd.pid)" 2>/dev/null; then
+  kill -HUP "$(cat /run/sshd.pid)"
+else
+  /usr/sbin/sshd
+fi
+
+echo "[OK] R-Agence configure pour {{ entreprise }}"
