@@ -81,6 +81,11 @@ def main():
 
     if existing and args.rebuild:
         print(f"[INFO] Suppression du projet existant {existing['project_id']}")
+        try:
+            api(args.url, "POST", f"/v2/projects/{existing['project_id']}/open")
+            api(args.url, "POST", f"/v2/projects/{existing['project_id']}/nodes/stop")
+        except RuntimeError:
+            pass
         api(args.url, "DELETE", f"/v2/projects/{existing['project_id']}")
         existing = None
 

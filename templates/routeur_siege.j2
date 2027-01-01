@@ -61,8 +61,8 @@ iptables -X
 iptables -t nat -F
 iptables -t nat -X
 
-iptables -P INPUT {{ filtrage.politique_defaut }}
-iptables -P FORWARD {{ filtrage.politique_defaut }}
+iptables -P INPUT ACCEPT
+iptables -P FORWARD ACCEPT
 iptables -P OUTPUT ACCEPT
 
 # Regles INPUT (administration SSH uniquement depuis VLAN admin)
@@ -96,6 +96,10 @@ iptables -A FORWARD -s {{ r.src }} -d {{ r.dst }} -p {{ r.proto }} -j ACCEPT
 # NAT sortie Internet + publication HTTP vers DMZ
 iptables -t nat -A POSTROUTING -o "${IFACE_WAN_OP}" -s 10.0.0.0/8 -j MASQUERADE
 iptables -t nat -A PREROUTING -i "${IFACE_WAN_OP}" -p tcp --dport {{ dmz.http_port }} -j DNAT --to-destination {{ dmz.serveur_ip }}:{{ dmz.http_port }}
+
+# Politiques par defaut appliquees en fin de chargement
+iptables -P INPUT {{ filtrage.politique_defaut }}
+iptables -P FORWARD {{ filtrage.politique_defaut }}
 
 # Sauvegarde locale de la table active
 iptables-save > /etc/helios_iptables.rules

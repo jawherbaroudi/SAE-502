@@ -13,13 +13,16 @@ ip addr replace {{ interconnexions.siege_operateur.internet_test_ip }}/32 dev lo
 # Pare-feu minimal (SSH autorise uniquement depuis le siege NATe)
 iptables -F
 iptables -X
-iptables -P INPUT DROP
-iptables -P FORWARD DROP
+iptables -P INPUT ACCEPT
+iptables -P FORWARD ACCEPT
 iptables -P OUTPUT ACCEPT
 iptables -A INPUT -i lo -j ACCEPT
 iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A INPUT -p icmp -j ACCEPT
 iptables -A INPUT -s {{ interconnexions.siege_operateur.ip_siege }}/32 -p tcp --dport {{ admin.ssh_port }} -j ACCEPT
+# Politiques par defaut appliquees en fin de chargement
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
 iptables-save > /etc/helios_iptables.rules
 
 # Durcissement SSH
