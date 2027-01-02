@@ -25,7 +25,7 @@ L'objectif est de concevoir, automatiser et valider l'infrastructure réseau d'H
 
 ## 4. Définition de « terminé » (Definition of Done)
 Une tâche est considérée comme terminée uniquement si elle est :
-- **Versionnée** sur le dépôt GitHub privé avec un message de commit explicite (aucun secret en clair).
+- **Versionnée** sur le dépôt GitHub public avec un message de commit explicite (aucun secret en clair).
 - **Testée** (génération sans erreur, tests `pytest` validés et vérification fonctionnelle sous GNS3).
 - **Documentée** (plan d'adressage, commandes et guides à jour).
 - **Redéployable** automatiquement depuis le dépôt seul.
