@@ -17,6 +17,7 @@ Ce guide permet de reconstruire entièrement la maquette GNS3 et de valider sa c
 ```bash
 git clone https://github.com/jawherbaroudi/SAE-502.git
 cd SAE-502
+python3 -m pip install -r requirements.txt
 cp inventaire/secrets.yml.example inventaire/secrets.yml
 ```
 
