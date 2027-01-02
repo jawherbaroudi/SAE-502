@@ -73,5 +73,4 @@ La procédure complète depuis un clone vierge (Linux natif et note Windows/WSL2
 ## État et points restants (coordination équipe)
 
 - `outil/valider.py` et `outil/main.py` : `valider` reste à relier à `outil/main.py` (en s'appuyant sur `scripts/valider_reseau.py`), et `sauvegarder` copie actuellement `build/` plutôt que les configurations actives des équipements.
-- `docs/schema_reseau.png` et cahier de recette (R06 : le ping Compta → Technique est désormais volontairement bloqué par le filtrage E4) sont à aligner côté Ali et Massinissa.
-- La note de cadrage initiale (`docs/note_de_cadrage.md`) mentionne encore un dépôt privé, remplacé depuis par la consigne d'un dépôt public.
+- `docs/schema_reseau.png` reste à produire côté Ali (cahier de recette et note de cadrage à jour).
